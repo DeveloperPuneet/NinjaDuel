@@ -24,6 +24,10 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
   <img src="images/Fight2.png" alt="Ninja Duel battle action screenshot" width="800">
 </p>
 
+<p align="center">
+  <img src="images/details.png" alt="Ninja Duel battle action screenshot" width="800">
+</p>
+
 ## Features
 
 - Single-player 1v1 combat against adaptive Q-learning AI

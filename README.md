@@ -38,7 +38,16 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 
 ## Play
 
-Open the game on the hosted site or serve the repository locally.
+Play online at [DeveloperPuneet.github.io/NinjaDuel](https://developerpuneet.github.io/NinjaDuel/), or serve the repository locally with the instructions below.
+
+The game starts with an opponent-selection menu. Choose **Q-learning AI** for an opponent that learns from scratch, or **Pretrained Q-learning AI** for an opponent with initial training that continues adapting.
+
+## Browser support
+
+- A modern desktop or mobile browser with Canvas and `localStorage` support
+- Keyboard and mouse controls on desktop
+- Landscape orientation is preferred for PWA installation
+- HTTPS is required for service-worker registration outside of a local development server
 
 ### Controls
 
@@ -55,6 +64,7 @@ Open the game on the hosted site or serve the repository locally.
 | Quick attack | Left mouse button |
 | Pause / resume | `P` or `Escape` |
 | Toggle AI mind view | `B` |
+| Toggle analysis screen | `Tab` |
 | Reset AI memory | `0` |
 | Open opponent menu | `M` |
 | Choose difficulty | `1`, `2`, or `3` |
@@ -86,7 +96,8 @@ You can also open `index.html` directly, although an HTTP server is recommended 
 ├── images/
 │   ├── load.png
 │   ├── Fight1.png
-│   └── Fight2.png
+│   ├── Fight2.png
+│   └── details.png
 ├── LICENSE
 ├── README.md
 └── .github/

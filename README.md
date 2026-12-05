@@ -10,6 +10,20 @@
 
 Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript, and the Canvas API. Fight against an AI that starts from pre-trained Q-learning values or one that knows nothing and learns through every match. The project runs entirely in the browser and is installable as a Progressive Web App.
 
+## Screenshots
+
+<p align="center">
+  <img src="images/load.png" alt="Ninja Duel opponent selection menu" width="800">
+</p>
+
+<p align="center">
+  <img src="images/Fight1.png" alt="Ninja Duel combat screenshot" width="800">
+</p>
+
+<p align="center">
+  <img src="images/Fight2.png" alt="Ninja Duel battle action screenshot" width="800">
+</p>
+
 ## Features
 
 - Single-player 1v1 combat against adaptive Q-learning AI
@@ -69,6 +83,10 @@ You can also open `index.html` directly, although an HTTP server is recommended 
 ├── sw.js               # Offline asset cache
 ├── icon-192.png
 ├── icon-512.png
+├── images/
+│   ├── load.png
+│   ├── Fight1.png
+│   └── Fight2.png
 ├── LICENSE
 ├── README.md
 └── .github/

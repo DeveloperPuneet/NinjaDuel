@@ -1,2 +1,116 @@
-# NinjaDuel
-A Ninja-themed duel game featuring an AI opponent trained using Q-learning (Reinforcement Learning).
+# Ninja Duel
+
+<p align="center">
+  <strong>A fast 1v1 ninja fighting game with adaptive Q-learning AI opponents.</strong>
+</p>
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub issues](https://img.shields.io/github/issues/DeveloperPuneet/NinjaDuel)](https://github.com/DeveloperPuneet/NinjaDuel/issues)
+[![GitHub stars](https://img.shields.io/github/stars/DeveloperPuneet/NinjaDuel)](https://github.com/DeveloperPuneet/NinjaDuel/stargazers)
+
+Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript, and the Canvas API. Fight against an AI that starts from pre-trained Q-learning values or one that knows nothing and learns through every match. The project runs entirely in the browser and is installable as a Progressive Web App.
+
+## Features
+
+- Single-player 1v1 combat against adaptive Q-learning AI
+- Easy, normal, and hard difficulty levels
+- Quick slash, heavy slash, kick, dash, and shuriken attacks
+- Blocking, parries, jumping, knockback, hit stun, and rematches
+- Separate saved memories for fresh and pre-trained AI modes
+- Local match statistics and AI learning data
+- Responsive Canvas rendering and synthetic sound effects
+- Offline support through a service worker
+- Installable PWA with a landscape layout
+
+## Play
+
+Open the game on the hosted site or serve the repository locally.
+
+### Controls
+
+| Action | Keyboard |
+| --- | --- |
+| Move | `A` / `D` or Left / Right arrows |
+| Jump | `Space`, `W`, or Up arrow |
+| Block / parry | `S` or Down arrow |
+| Quick slash | `J` or `F` |
+| Heavy slash | `K` |
+| Kick | `L` |
+| Shuriken | `U` or right mouse button |
+| Dash strike | `I` |
+| Quick attack | Left mouse button |
+| Pause / resume | `P` or `Escape` |
+| Toggle AI mind view | `B` |
+| Reset AI memory | `0` |
+| Open opponent menu | `M` |
+| Choose difficulty | `1`, `2`, or `3` |
+| Rematch | `R` after a KO |
+
+## Run locally
+
+Ninja Duel has no build step or package dependencies.
+
+```bash
+git clone https://github.com/DeveloperPuneet/NinjaDuel.git
+cd NinjaDuel
+python3 -m http.server 8080
+```
+
+Visit `http://localhost:8080`. The service worker is registered only over HTTPS or localhost.
+
+You can also open `index.html` directly, although an HTTP server is recommended for PWA behavior and reliable asset loading.
+
+## Project structure
+
+```text
+.
+├── index.html          # Game UI, rendering, combat, and Q-learning logic
+├── manifest.webmanifest
+├── sw.js               # Offline asset cache
+├── icon-192.png
+├── icon-512.png
+├── LICENSE
+├── README.md
+└── .github/
+    ├── CODEOWNERS
+    ├── CONTRIBUTING.md
+    ├── CODE_OF_CONDUCT.md
+    ├── SECURITY.md
+    ├── SUPPORT.md
+    ├── PRIVACY.md
+    ├── TERMS.md
+    ├── PULL_REQUEST_TEMPLATE.md
+    └── ISSUE_TEMPLATE/
+```
+
+## How the AI works
+
+The enemy uses a Q-learning-inspired state-action table:
+
+1. It observes the player's distance band and recent action state.
+2. It chooses from movement and combat actions using stored values.
+3. Outcomes from combat update the local table.
+4. The values are saved to browser `localStorage`.
+
+The **Q-learning AI** mode begins with an empty learnable table. The **Pretrained Q-learning AI** mode begins with practice values and continues learning. Statistics and learned values remain in the current browser; clearing site data removes them.
+
+## Contributing
+
+Bug reports, feature proposals, documentation improvements, and pull requests are welcome. Please read [CONTRIBUTING.md](.github/CONTRIBUTING.md) before submitting changes and follow the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
+
+- [Report a bug](https://github.com/DeveloperPuneet/NinjaDuel/issues/new?template=bug_report.yml)
+- [Request a feature](https://github.com/DeveloperPuneet/NinjaDuel/issues/new?template=feature_request.yml)
+- [Open a pull request](https://github.com/DeveloperPuneet/NinjaDuel/compare)
+
+## Community
+
+- [Code of Conduct](.github/CODE_OF_CONDUCT.md)
+- [Contributing guide](.github/CONTRIBUTING.md)
+- [Support](.github/SUPPORT.md)
+- [Security policy](.github/SECURITY.md)
+- [Privacy policy](.github/PRIVACY.md)
+- [Terms of use](.github/TERMS.md)
+
+## License
+
+Ninja Duel is licensed under the [MIT License](LICENSE). You are responsible for complying with the license when using, modifying, or distributing the project.

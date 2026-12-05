@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest an improvement or new game feature
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please explain the player problem first, then the proposed solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What player need or limitation does this address?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the intended behavior and user interface.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Include other approaches or workarounds you considered.
+  - type: textarea
+    id: scope
+    attributes:
+      label: Assets or implementation considerations
+      description: Note any likely dependencies, save-data changes, licensing needs, or artwork requirements.

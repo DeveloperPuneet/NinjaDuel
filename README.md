@@ -36,6 +36,7 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 - Blocking, parries, jumping, knockback, hit stun, and rematches
 - Post-round result cards with combat stats and a continuous next-round flow
 - Persistent AI learning and player-habit tracking between matches
+- Predictive opponent intelligence blends recent attack frequency with learned one- and two-action sequences
 - Separate named local profiles for different players
 - Context-aware decisions, gentle performance balancing, and explainable AI insights
 - Detailed ninja armor, animated hands, and more expressive movement
@@ -124,9 +125,10 @@ You can also open `index.html` directly, although an HTTP server is recommended 
 The enemy uses a Q-learning state-action table:
 
 1. It observes distance, visible actions, incoming projectiles, relative health, attack cooldowns, match phase, its previous choice, and a delayed profile of player habits.
-2. It selects among movement, defense, and attack actions using prior fighting knowledge, profile-based counters, and a softmax exploration policy.
-3. Combat outcomes update state-action values with a temporal-difference learning rule; action outcomes and repetition are also evaluated across matches.
-4. Its policy, decaying player profile, match record, and learning progress are saved separately by local fighter profile in browser `localStorage`.
+2. It estimates likely next attacks from a rolling history and decayed one- and two-action transitions. Confidence rises with repeated evidence and fades as behavior changes; predictions are a small input to Q-values, not a replacement for learning or a read of player controls.
+3. It selects among movement, defense, and attack actions using prior fighting knowledge, profile-based counters, and a softmax exploration policy.
+4. Combat outcomes update state-action values with a temporal-difference learning rule; action outcomes and repetition are also evaluated across matches.
+5. Its policy, decaying player profile, prediction history, match record, and learning progress are saved separately by local fighter profile in browser `localStorage`.
 
 There is one balanced difficulty. The rival gently adjusts reaction, exploration, and learning based on recent results, with bounded changes to avoid abrupt or unfair difficulty spikes. Its mind and analysis views explain predictions, confidence, decision factors, cooldown readiness, and recent learning. Existing AI memory is migrated to the default profile where available. Statistics and learned values remain in the current browser; clearing site data removes them.
 

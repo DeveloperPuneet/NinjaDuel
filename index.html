@@ -1269,7 +1269,7 @@ try { activeProfile = normalizeProfileName(localStorage.getItem(CURRENT_PROFILE_
 function newBrain() {
   return {
     base: JSON.parse(JSON.stringify(PRETRAINED)), mine: {}, habit: {}, visits: {},
-    playerProfile: { moves: {}, recent: [], shift: 0, samples: 0, behaviors: {}, behaviorRecent: [], behaviorShift: 0 },
+    playerProfile: { moves: {}, recent: [], shift: 0, samples: 0, behaviors: {}, behaviorRecent: [], behaviorShift: 0, sequences: {} },
     evaluation: { actions: {}, matches: [] },
     rounds: 0, wins: 0, losses: 0
   };
@@ -1282,7 +1282,8 @@ function normalizeBrain(saved) {
       moves: (saved.playerProfile && saved.playerProfile.moves) || {},
       recent: ((saved.playerProfile && saved.playerProfile.recent) || []).slice(-12),
       behaviors: (saved.playerProfile && saved.playerProfile.behaviors) || {},
-      behaviorRecent: ((saved.playerProfile && saved.playerProfile.behaviorRecent) || []).slice(-12) },
+      behaviorRecent: ((saved.playerProfile && saved.playerProfile.behaviorRecent) || []).slice(-12),
+      sequences: (saved.playerProfile && saved.playerProfile.sequences) || {} },
     evaluation: { ...fresh.evaluation, ...(saved.evaluation || {}),
       actions: (saved.evaluation && saved.evaluation.actions) || {},
       matches: ((saved.evaluation && saved.evaluation.matches) || []).slice(-12) },
@@ -1334,7 +1335,7 @@ let mind;
 function resetMind() {
   mind = {
     seen: [], last: null, reward: 0, elapsed: 0, plan: null, think: rand(0.5, 0.9),
-    react: 0.24, myHp: 100, oppHp: 100, seenActId: 0, moves: [], nerves: 0,
+    react: 0.24, myHp: 100, oppHp: 100, seenActId: 0, nerves: 0,
     thought: 'sizing you up', done: false, wasAct: null, previousAction: null, aiMoves: [],
     lastObservedBehavior: null,
     balance: 0,
@@ -1426,15 +1427,21 @@ function distributionShift(recent) {
 }
 
 function noteMove(name) {
-  const m = mind.moves;
-  const key = m.slice(-1)[0] || '-';
+  const profile = brain.playerProfile;
+  const key = profile.recent.slice(-1)[0] || '-';
   const t = brain.habit[key] || (brain.habit[key] = {});
   for (const k in t) t[k] *= 0.93;
   t[name] = (t[name] || 0) + 1;
-  m.push(name);
-  if (m.length > 6) m.shift();
 
-  const profile = brain.playerProfile;
+  const context = profile.recent.slice(-2);
+  for (const contextKey in profile.sequences) {
+    for (const move in profile.sequences[contextKey]) profile.sequences[contextKey][move] *= 0.96;
+  }
+  if (context.length === 2) {
+    const sequenceKey = context.join('>');
+    const sequence = profile.sequences[sequenceKey] || (profile.sequences[sequenceKey] = {});
+    sequence[name] = (sequence[name] || 0) + 1;
+  }
   for (const move in profile.moves) profile.moves[move] *= 0.95;
   profile.moves[name] = (profile.moves[name] || 0) + 1;
   profile.samples++;
@@ -1456,23 +1463,80 @@ function playerProfileSummary() {
   const profile = brain.playerProfile;
   const total = Object.values(profile.moves).reduce((sum, count) => sum + count, 0);
   const top = Object.entries(profile.moves).sort((a, b) => b[1] - a[1])[0];
-  const repetition = total && top ? top[1] / total : 0;
-  const confidence = clamp(repetition * Math.min(1, profile.samples / 4) * (1 - (profile.shift || 0) * 0.65), 0, 1);
+  const prediction = predictPlayerAction(profile);
+  const repetition = prediction.frequencyShare;
   const recent = profile.recent.slice(-6);
   const recentCounts = {};
   recent.forEach(move => recentCounts[move] = (recentCounts[move] || 0) + 1);
   const recentTop = Object.entries(recentCounts).sort((a, b) => b[1] - a[1])[0];
-  const predicted = recent.length >= 3 && recentTop ? recentTop[0] : top ? top[0] : '?';
   const behaviors = Object.entries(profile.behaviors).sort((a, b) => b[1] - a[1]);
   const behaviorTotal = behaviors.reduce((sum, [, count]) => sum + count, 0);
   return {
-    predicted, confidence, repetition,
+    predicted: prediction.predicted, confidence: prediction.confidence, repetition,
+    prediction,
     shift: Math.max(profile.shift || 0, profile.behaviorShift || 0), samples: profile.samples || 0,
-    recent: profile.recent, recentTop: recentTop ? recentTop[0] : '?',
+    recent: profile.recent, recentTop: recentTop ? recentTop[0] : top ? top[0] : '?',
     recentShare: recent.length && recentTop ? recentTop[1] / recent.length : 0,
     dominantBehavior: behaviors.length ? behaviors[0][0] : 'unknown',
     behaviorConfidence: behaviorTotal ? behaviors[0][1] / behaviorTotal : 0,
     behaviorRecent: profile.behaviorRecent
+  };
+}
+const PREDICTABLE_MOVES = ['quick', 'heavy', 'kick', 'dash', 'shuriken'];
+function normalizedMoveDistribution(counts) {
+  const total = PREDICTABLE_MOVES.reduce((sum, move) => sum + Math.max(0, counts[move] || 0), 0);
+  const distribution = Object.fromEntries(PREDICTABLE_MOVES.map(move =>
+    [move, total ? Math.max(0, counts[move] || 0) / total : 0]));
+  return { distribution, total };
+}
+function predictionConfidence(distribution, samples) {
+  if (samples < 1.5) return 0;
+  const top = Math.max(...Object.values(distribution));
+  const concentration = clamp((top - 1 / PREDICTABLE_MOVES.length) / 0.65, 0, 1);
+  return clamp((1 - Math.exp(-samples / 5)) * concentration, 0, 0.85);
+}
+function predictPlayerAction(profile = brain.playerProfile) {
+  const recent = profile.recent.slice(-8);
+  const frequencyCounts = Object.fromEntries(PREDICTABLE_MOVES.map(move => [move, 0]));
+  recent.forEach((move, index) => {
+    if (PREDICTABLE_MOVES.includes(move)) frequencyCounts[move] += Math.pow(0.82, recent.length - index - 1);
+  });
+  const frequency = normalizedMoveDistribution(frequencyCounts);
+  const frequencyConfidence = predictionConfidence(frequency.distribution, recent.length);
+  const context = profile.recent.slice(-2);
+  const transition = context.length === 2 ? profile.sequences[context.join('>')] : null;
+  const fallback = context.length ? brain.habit[context[context.length - 1]] : null;
+  const sequenceSource = transition && Object.values(transition).reduce((sum, n) => sum + n, 0) >= 1.5 ?
+    transition : fallback || transition || {};
+  const sequence = normalizedMoveDistribution(sequenceSource);
+  const sequenceConfidence = predictionConfidence(sequence.distribution, sequence.total);
+  const sequenceWeight = sequence.total ? Math.min(0.65, sequence.total / (sequence.total + 2)) : 0;
+  const distribution = Object.fromEntries(PREDICTABLE_MOVES.map(move =>
+    [move, frequency.distribution[move] * (1 - sequenceWeight) + sequence.distribution[move] * sequenceWeight]));
+  const predicted = PREDICTABLE_MOVES.reduce((best, move) =>
+    distribution[move] > distribution[best] ? move : best, PREDICTABLE_MOVES[0]);
+  const hasEvidence = frequency.total > 0 || sequence.total > 0;
+  const frequencyMove = PREDICTABLE_MOVES.reduce((best, move) =>
+    frequency.distribution[move] > frequency.distribution[best] ? move : best, PREDICTABLE_MOVES[0]);
+  const sequenceMove = PREDICTABLE_MOVES.reduce((best, move) =>
+    sequence.distribution[move] > sequence.distribution[best] ? move : best, PREDICTABLE_MOVES[0]);
+  const confidence = Math.max(frequencyConfidence, sequenceConfidence * 0.85);
+  const source = !hasEvidence ? 'warming up' :
+    sequenceConfidence > frequencyConfidence + 0.12 ? 'sequence' :
+    sequenceConfidence > 0.15 && sequenceMove === frequencyMove ? 'frequency + sequence' : 'recent frequency';
+  return {
+    predicted: hasEvidence ? predicted : '?',
+    confidence,
+    probability: hasEvidence ? distribution[predicted] : 0,
+    distribution,
+    frequencyMove: frequency.total ? frequencyMove : '?',
+    frequencyShare: frequency.total ? frequency.distribution[frequencyMove] : 0,
+    frequencyConfidence,
+    sequenceMove: sequence.total ? sequenceMove : '?',
+    sequenceShare: sequence.total ? sequence.distribution[sequenceMove] : 0,
+    sequenceConfidence,
+    sequenceSamples: Math.round(sequence.total),
+    source
   };
 }
 function predictMove() {
@@ -1496,6 +1560,7 @@ function readState(e, o) {
   const profileConfidence = Math.round(profile.confidence * 4);
   const base = dist + '|' + seen + '|' + shur;
   const full = [base, hp, profile.predicted, profileConfidence, profile.dominantBehavior,
+    profile.prediction.sequenceMove, Math.round(profile.prediction.sequenceConfidence * 3),
     cooldownMask, phase, mind.previousAction || 'none'].join('|');
   return { d, dist, seen, shur, hp, base, full, profile, cooldownMask, phase, previousAction: mind.previousAction };
 }
@@ -1536,16 +1601,17 @@ function actionValue(rows, index, stateInfo) {
   const action = ACTS[index];
   const profile = stateInfo.profile;
   const incoming = ['quick', 'heavy', 'kick', 'dash', 'shuriken'].includes(profile.predicted);
-  if (profile.confidence > 0.3 && profile.repetition > 0.38) {
+  const predictiveStrength = profile.confidence * profile.prediction.probability;
+  if (profile.confidence > 0.25 && predictiveStrength > 0.1) {
     if (incoming && stateInfo.dist <= 1 && (action === 'block' || action === 'dodge')) {
-      value += 0.35 * profile.confidence;
+      value += 0.28 * predictiveStrength;
     }
     if (profile.behaviorConfidence > 0.42) {
       if (profile.dominantBehavior === 'guard' && ['bait', 'press', 'shuriken'].includes(action)) value += 0.18;
       if (profile.dominantBehavior === 'coming' && ['block', 'dodge', 'retreat'].includes(action)) value += 0.16;
     }
     if (profile.predicted === 'shuriken' && stateInfo.dist >= 2 && (action === 'jump' || action === 'press')) {
-      value += 0.3 * profile.confidence;
+      value += 0.24 * predictiveStrength;
     }
   }
   if (stateInfo.previousAction === action) value -= 0.08;
@@ -1559,7 +1625,9 @@ function explainDecision(s, action, confidence) {
   else if (s.seen === 'windup' || s.shur) reasons.push('responding to a threat');
   else if (s.dist >= 2 && ['approach', 'dash', 'press', 'shuriken'].includes(action)) reasons.push('closing or controlling range');
   else if (s.dist === 0 && ['quick', 'kick', 'combo', 'heavy'].includes(action)) reasons.push('you are in striking range');
-  if (s.profile.confidence > 0.3 && s.profile.repetition > 0.38) reasons.push('countering your repeated ' + s.profile.predicted);
+  if (s.profile.confidence > 0.25 && s.profile.prediction.probability > 0.35) {
+    reasons.push('expecting ' + s.profile.predicted + ' from ' + s.profile.prediction.source);
+  }
   if (s.cooldownMask.indexOf('0') !== -1 && ['approach', 'retreat', 'block', 'wait'].includes(action)) reasons.push('attacks are cooling down');
   if (mind.balance < -0.25) reasons.push('keeping the duel forgiving');
   if (mind.balance > 0.25) reasons.push('adapting to your strong results');
@@ -1928,8 +1996,9 @@ function drawMind() {
   const balance = adaptiveBalance();
   const lines = [
     activeProfile.toUpperCase() + ' · ' + brain.rounds + ' MATCHES · ' + mind.thought,
-    'reads ' + (profile.predicted === '?' ? 'your habits' : 'your ' + profile.predicted) +
-      ' · prediction ' + Math.round(profile.confidence * 100) + '%',
+    (profile.predicted === '?' ? 'prediction warming up' :
+      'expects ' + profile.predicted + ' · ' + Math.round(profile.prediction.probability * 100) + '% likely') +
+      ' · ' + Math.round(profile.confidence * 100) + '% confidence · ' + profile.prediction.source,
     profile.dominantBehavior + ' pattern · shift ' + Math.round(profile.shift * 100) + '% · ' + balanceLabel(balance),
     'reacts in ' + Math.round(mind.react * 1000) + ' ms · one balanced setting'
   ];
@@ -2039,7 +2108,8 @@ function drawAnalysis() {
     ['current intent', mind.thought],
     ['range / state', D ? ['close', 'mid', 'far', 'very far'][D.s.dist] + ' / ' + D.s.seen : '-'],
     ['bot attacks ready', readyCount + ' / ' + Object.keys(ATTACK_COOLDOWNS).length],
-    ['next-move guess', profile.predicted + ' · ' + Math.round(profile.confidence * 100) + '% sure'],
+    ['next-move guess', profile.predicted + ' ' + Math.round(profile.prediction.probability * 100) +
+      '% · ' + Math.round(profile.confidence * 100) + '% conf · ' + profile.prediction.source],
     ['player pattern', profile.repetition > 0.38 ? 'repeats ' + profile.recentTop + ' · ' + profile.dominantBehavior :
       'varied · ' + profile.dominantBehavior],
     ['behavior / balance', Math.round(profile.shift * 100) + '% shift · ' + balanceLabel(balance)]
@@ -2070,14 +2140,14 @@ function drawAnalysis() {
 
   /* prediction of the player */
   box(894, 44, 366, 190, 'WHAT IT EXPECTS YOU TO DO NEXT');
-  const transitionKey = profile.recent && profile.recent.length > 1 ? profile.recent[profile.recent.length - 2] : '-';
-  const table = brain.habit[transitionKey] || {};
-  const sum = Object.values(table).reduce((a, b) => a + b, 0);
-  ['quick', 'heavy', 'kick', 'dash', 'shuriken'].forEach((m, i) => {
-    const y = 92 + i * 21, f = sum ? (table[m] || 0) / sum : 0;
+  PREDICTABLE_MOVES.forEach((m, i) => {
+    const y = 92 + i * 21, f = profile.prediction.distribution[m];
     text(m, 908, y, white, 12); bar(990, y - 8, 200, f, blue); text(Math.round(f * 100) + '%', 1246, y, dim, 12, 600, 'right');
   });
-  text('profile: ' + activeProfile + ' · ' + profile.samples + ' observed moves', 908, 204, dim, 11);
+  text('frequency: ' + profile.prediction.frequencyMove + ' ' +
+    Math.round(profile.prediction.frequencyConfidence * 100) + '% · sequence: ' +
+    profile.prediction.sequenceMove + ' ' + Math.round(profile.prediction.sequenceConfidence * 100) + '%',
+    908, 204, dim, 10);
   text('recent sequence: ' + (profile.recent.slice(-5).join(' › ') || '-'), 908, 222, dim, 10);
 
   /* learning */

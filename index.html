@@ -15,23 +15,31 @@
   canvas{display:block;max-width:100%;max-height:100%;aspect-ratio:16/9;border-radius:12px;cursor:crosshair;
          box-shadow:0 26px 80px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.07),
                     inset 0 0 140px rgba(0,0,0,.6)}
-  #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;overflow:auto;background:rgba(4,5,12,.92);color:#e8efff;text-align:center}
+  #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;overflow:auto;background:radial-gradient(ellipse at 50% 35%,rgba(30,43,78,.82),rgba(4,5,12,.97) 68%);color:#e8efff;text-align:center}
   #menu[hidden]{display:none}
-  #menu h1{font-size:40px;letter-spacing:4px;color:#ff8a5c}
-  #menu button{width:min(440px,100%);display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:10px;border:1px solid #39456f;background:#141a33;color:inherit;font:inherit;cursor:pointer}
-  #menu button:hover,#menu button:focus-visible{border-color:#4fd2ff;background:#1c2547}
-  #menu b{font-size:19px}
-  #menu span,#menu em,#menu small{font-size:13px;opacity:.75}
+  #menu .eyebrow{font-size:11px;font-weight:800;letter-spacing:4px;color:#6fe6ff}
+  #menu h1{font-size:clamp(36px,6vw,58px);line-height:1;letter-spacing:6px;color:#ff8a5c;text-shadow:0 0 34px rgba(255,106,76,.28)}
+  #menu .intro{max-width:520px;color:#b9c6e4;font-size:15px;line-height:1.55}
+  #menu button{width:min(420px,100%);display:flex;flex-direction:column;gap:7px;padding:17px 20px;border-radius:12px;border:1px solid rgba(111,230,255,.55);background:linear-gradient(135deg,rgba(35,58,91,.96),rgba(20,26,51,.96));color:inherit;font:inherit;cursor:pointer;box-shadow:0 12px 40px rgba(0,0,0,.32);transition:transform .18s,border-color .18s,background .18s}
+  #menu button:hover,#menu button:focus-visible{transform:translateY(-2px);border-color:#6fe6ff;background:linear-gradient(135deg,#29466b,#202b4d);outline:none}
+  #menu b{font-size:20px}
+  #menu span,#menu em,#menu small{font-size:13px;opacity:.78}
+  #menu .details{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:540px}
+  #menu .details span{padding:7px 10px;border:1px solid rgba(160,190,255,.16);border-radius:999px;background:rgba(255,255,255,.04);font-size:11px}
+  #menu .footnote{font-size:12px;color:#aab8d7}
 </style>
 </head>
 <body>
 <div id="wrap"><canvas id="game"></canvas></div>
 <div id="menu">
+  <div class="eyebrow">A DUEL OF INSTINCT & ADAPTATION</div>
   <h1>NINJA DUEL</h1>
-  <p>Choose your opponent</p>
-  <button id="mZero"><b>Q-learning AI</b><span>Knows nothing. Learns from you, match by match.</span><small id="sZero"></small></button>
-  <button id="mPro"><b>Pretrained Q-learning AI</b><span>Already knows how to fight, and keeps learning.</span><small id="sPro"></small></button>
-  <em>Press M during a fight to come back here</em>
+  <p class="intro">Face one adaptive rival. Read its habits, bait its reactions, and make every exchange count.</p>
+  <button id="play"><b>ENTER THE DOJO</b><span>One balanced difficulty · your rival learns between rounds</span><small id="record"></small></button>
+  <div class="details" aria-label="Game features">
+    <span>Persistent learning</span><span>Perfect parries</span><span>Fast, fair cooldowns</span>
+  </div>
+  <p class="footnote">A/D move · Space jump · S guard · J/K/L/U/I fight · M return here</p>
 </div>
 <script>
 /* ==========================================================================
@@ -136,6 +144,8 @@ const ATTACKS = {
   dash:     { dur: 0.48, active: [0.22, 0.62], range: 78,  dmg: 15, kb: 320, hitstun: 0.44, hitstop: 0.08,  shake: 9,  melee: true },
   shuriken: { dur: 0.38, active: [0.34, 0.42], range: 0,   dmg: 7,  kb: 140, hitstun: 0.20, hitstop: 0.03,  shake: 2,  melee: false }
 };
+const ATTACK_COOLDOWNS = { quick: 0.3, heavy: 0.5, kick: 0.38, dash: 0.45, shuriken: 0.5 };
+const MAX_ATTACK_COOLDOWN = 0.5;
 const SPEED = 300;
 
 const PAL = {
@@ -149,7 +159,7 @@ const PAL = {
 /* STATE                                                              */
 /* ------------------------------------------------------------------ */
 const state = {
-  t: 0, hitstop: 0, shake: 0, hint: 12,
+  t: 0, hitstop: 0, shake: 0, hint: 12, roundIntro: 0,
   particles: [], fx: [], texts: [], projectiles: [], petals: [],
   ko: false, koTimer: 0, winner: '', over: false, paused: false, menu: false, analysis: false, showMind: true
 };
@@ -327,7 +337,7 @@ function createFighter(x, isPlayer) {
     act: null, cd: 0, hitstun: 0, invuln: 0,
     hasHit: false, fxDone: false,
     blocking: false, blockElapsed: 0, blockTime: 0,
-    shurikenCd: 0,
+    moveCooldowns: { quick: 0, heavy: 0, kick: 0, dash: 0, shuriken: 0 },
     hurt: 0, dead: false, deathT: 0,
     moveInput: 0, aiIntent: 'hold', think: 0,
     seed: Math.random() * 10
@@ -813,18 +823,18 @@ function drawTexts() {
 /* ------------------------------------------------------------------ */
 function startAction(f, name) {
   if (f.dead || f.act || f.hitstun > 0 || f.cd > 0 || f.blocking) return false;
-  if (name === 'shuriken' && f.shurikenCd > 0) return false;
+  if (f.moveCooldowns[name] > 0) return false;
   const A = ATTACKS[name];
   f.act = { name, t: 0, dur: A.dur };
   f.actId = (f.actId || 0) + 1;
   f.hasHit = false;
   f.fxDone = false;
   f.cd = 0.02;
+  f.moveCooldowns[name] = ATTACK_COOLDOWNS[name];
   if (name === 'dash') {
     f.vx = f.facing * 820;
     f.invuln = 0.28;
   }
-  if (name === 'shuriken') f.shurikenCd = 0.55;
   return true;
 }
 
@@ -861,6 +871,7 @@ function applyHit(att, def, A, dir) {
   if (def.blocking) {
     if (def.blockElapsed < 0.22) {
       mind.reward += att === enemy ? -0.8 : 0.8;
+      if (att.act) att.moveCooldowns[att.act.name] = ATTACK_COOLDOWNS[att.act.name];
       att.hitstun = 0.85;
       att.act = null;
       att.knockVx = -dir * 300;
@@ -874,6 +885,7 @@ function applyHit(att, def, A, dir) {
       return;
     }
     def.hp -= A.dmg * 0.14;
+    mind.reward += def === enemy ? 0.25 : -0.25;
     def.knockVx = dir * A.kb * 0.28;
     def.blockElapsed = 1;
     sparks(hitX, hitY, 11, Math.atan2(-40, -dir), '#8fd3ff');
@@ -891,6 +903,7 @@ function applyHit(att, def, A, dir) {
   def.vy = -140;
   def.onGround = false;
   def.hurt = 0.32;
+  if (def.act) def.moveCooldowns[def.act.name] = ATTACK_COOLDOWNS[def.act.name];
   def.act = null;
   def.blocking = false;
   state.hitstop = Math.max(state.hitstop, A.hitstop);
@@ -1006,7 +1019,7 @@ function updateFighter(f, opp, dt) {
   f.hitstun -= dt;
   f.invuln -= dt;
   f.hurt -= dt;
-  f.shurikenCd -= dt;
+  for (const name in f.moveCooldowns) f.moveCooldowns[name] = Math.max(0, f.moveCooldowns[name] - dt);
 
   if (!f.act) {
     const d = Math.sign(opp.x - f.x);
@@ -1077,6 +1090,7 @@ function updateFighter(f, opp, dt) {
       spawnShuriken(f);
     }
     if (f.act.t >= A.dur) {
+      f.moveCooldowns[f.act.name] = ATTACK_COOLDOWNS[f.act.name];
       f.act = null;
       f.fxDone = false;
       f.cd = 0.05;
@@ -1148,24 +1162,27 @@ function updatePlayer(p, e, dt) {
 const ACTS = ['wait','approach','retreat','bait','quick','kick','heavy','combo','dash','shuriken','block','dodge','jump','jumpIn','press'];
 const SEEN = ['idle','coming','leaving','windup','recover','guard','stunned','air','throwing'];
 const PRETRAINED = {"2|coming|0":[0.55,0.69,0.54,0.36,0,0,0,0,1.87,0.96,0.2,0.05,0.13,0.33,0.72],"0|coming|0":[0.51,0.4,0.53,0.63,1.2,0.4,-0.14,0.53,1.2,0,1.14,0.83,0.04,0.25,0],"0|windup|0":[0.69,0.42,0.42,0.23,0.76,0.96,0.73,0.29,1.85,0,1.5,1.12,-0.01,0.08,0],"1|recover|0":[0.42,0.72,1.11,0.53,0.8,0.48,0.67,0.58,2.13,0.04,0.97,0.87,0.3,0.7,0.72],"0|stunned|0":[0.71,0.54,0.99,0.35,1.3,1.25,0.47,0.73,1.9,0,1.05,1.06,0.16,0.37,0],"0|recover|0":[0.79,0.43,1.05,0.7,0.97,1.39,1.06,0.72,1.81,0,1.14,0.95,0.02,0.59,0],"1|stunned|0":[0.44,0.6,0.76,0.8,0.48,0.15,0.59,0.27,2.28,0.45,0.21,0.46,0.16,0.73,1.19],"3|windup|0":[0.41,0.89,0,0.4,0,0,0,0,0,1.54,-0.58,-0.25,0.17,0.06,0.83],"3|coming|0":[0.87,0.78,0.78,0.49,0,0,0,0,0.46,1.13,-0.06,-0.22,0.47,0.13,0.76],"0|idle|0":[1.02,0.66,1.06,0.65,0.74,0.71,0.45,0.42,1.77,0,1.07,0.95,0.28,0.31,0],"3|recover|0":[0.95,0.84,0.93,0.53,0,0,0,0,0,0.99,-0.29,-0.42,0.41,0,0.94],"2|idle|0":[0.85,1,0.78,0.59,0,0,0,0,1.35,1.11,0.64,0.05,0.56,0.56,1.27],"1|guard|0":[1.09,0.74,1.05,0.94,0.63,0.98,0.58,0.16,1.42,1.43,0.95,0.79,0.66,0.71,1.08],"2|guard|0":[0.25,1,0.11,0.01,0,0,0,0,1.27,1.12,-0.34,-0.3,0.16,0.34,1.12],"1|idle|0":[0.77,0.75,0.87,0.52,0.48,0.44,0.47,0.82,1.69,0.7,1,0.86,0.41,0.32,0.93],"1|coming|0":[0.46,0.63,0.63,0.56,0.12,0.77,0.22,0.06,1.67,0.13,0.91,0.68,-0.29,0.08,0.62],"1|windup|0":[1.01,0.5,0.85,0.54,0.13,0.51,0.37,-0.02,2.04,0.03,1.05,1.14,0.39,0.94,0.88],"0|guard|0":[0.86,0.62,1.26,0.64,0.98,1.57,0.66,1.07,1.31,0,1.09,0.89,0.52,0.49,0],"3|idle|0":[0.92,1.08,0.96,0.65,0,0,0,0,0.38,1.11,0.01,0.31,0.48,0.48,1.3],"2|stunned|0":[0.81,1.04,0.85,0.37,0,0,0,0,1.43,1.38,0.06,-0.04,0.33,0.22,1.03],"2|leaving|0":[0.74,0.75,0.46,0.69,0,0,0,0,1.42,1.19,-0.45,-0.14,0.63,0.91,1.29],"0|leaving|0":[0.74,0.58,0.4,0.12,0.49,0.76,0.69,0.53,0.8,0,0.08,0.18,0.13,0.07,0],"3|throwing|0":[0.11,0.34,0.13,0.12,0,0,0,0,0.84,0.58,1.38,-0.31,0.25,0.77,1.47],"1|leaving|0":[0.76,0.87,0.8,0.57,0.41,0.34,0.23,-0.16,1.78,0.92,0.94,0.78,0.49,0.68,0.97],"3|leaving|0":[0.15,1.05,0.12,0.13,0,0,0,0,0,0.7,-0.37,-0.47,0.09,0.08,1.59],"3|guard|0":[0.82,1.03,0.55,0.52,0,0,0,0,0,1.34,-0.5,-0.41,0.33,0.07,1.38],"3|throwing|1":[0.08,0.44,0.07,0.01,0,0,0,0,1.04,0.31,1.18,0.08,0.75,1,1.34],"3|stunned|0":[0.95,1.23,0.95,0.85,0,0,0,0,0.06,1.26,0.53,0.22,0.41,0.32,1.42],"2|windup|0":[0.44,1.03,0.17,0.43,0,0,0,0,0.62,1.2,-0.36,-0.43,0.13,0.24,1.2],"3|idle|1":[0,0.34,-0.02,0.04,0,0,0,0,0,0.45,1.26,0.3,0.73,0,1.46],"3|stunned|1":[0.02,0.48,0.17,0.02,0,0,0,0,0,0.49,1.07,0.07,0.95,0,1.31],"2|throwing|0":[0.05,0.62,0.06,0.07,0,0,0,0,1.1,0.56,1.45,-0.4,0.23,0.81,1.45],"1|throwing|0":[-0.16,0.39,0,0.37,0,0.08,0,0.16,1.89,0,0.78,0,0,1,0.83],"2|recover|0":[0.11,0.96,0.21,-0.12,0,0,0,0,0.21,1.36,-0.29,-0.44,-0.15,0.3,0.99],"0|throwing|0":[0,0,0.09,0.06,0.76,0.51,0.13,0.5,0,0,0.17,0.1,0.14,0,0],"3|coming|1":[0,0.5,0,0,0,0,0,0,0,0.5,1.07,0,0.97,0,1.16]};
-/* two separate minds: 'zero' knows nothing, 'pro' starts with practice. Each is saved on its own. */
-let mode = 'pro';
-const saveKey = () => 'ninjaDuel.brain.v2.' + mode;
-function newBrain() { return { base: mode === 'pro' ? JSON.parse(JSON.stringify(PRETRAINED)) : {}, mine: {}, habit: {}, rounds: 0, wins: 0, losses: 0 }; }
+const BRAIN_KEY = 'ninjaDuel.brain.v3';
+function newBrain() { return { base: JSON.parse(JSON.stringify(PRETRAINED)), mine: {}, habit: {}, visits: {}, rounds: 0, wins: 0, losses: 0 }; }
 function loadBrain() {
-  try { const s = JSON.parse(localStorage.getItem(saveKey())); if (s && s.base && s.mine) return s; } catch (e) {}
+  try {
+    const saved = localStorage.getItem(BRAIN_KEY);
+    if (saved) {
+      const brain = JSON.parse(saved);
+      if (brain && brain.base && brain.mine) return { ...newBrain(), ...brain, visits: brain.visits || {} };
+    }
+    const legacy = localStorage.getItem('ninjaDuel.brain.v2.pro') || localStorage.getItem('ninjaDuel.brain.v2.zero');
+    if (legacy) {
+      const brain = JSON.parse(legacy);
+      if (brain && brain.mine) return { ...newBrain(), ...brain, base: { ...PRETRAINED, ...brain.base }, visits: brain.visits || {} };
+    }
+  } catch (e) {}
   return newBrain();
 }
 let brain = loadBrain();
-function saveBrain() { try { localStorage.setItem(saveKey(), JSON.stringify(brain)); } catch (e) {} }
-function setMode(m) { mode = m; brain = loadBrain(); }
+function saveBrain() { try { localStorage.setItem(BRAIN_KEY, JSON.stringify(brain)); } catch (e) {} }
 function forgetBrain() { brain = newBrain(); saveBrain(); resetMind(); }
 
-/* 1 easy, 2 normal, 3 hard: how fast its eyes are and how sloppy its choices */
-const LEVELS = { 1: ['easy', 0.12, 0.5, 0.28], 2: ['normal', 0.045, 0.18, 0.08], 3: ['hard', 0, 0, 0] };
-let level = 2;
-try { level = Number(localStorage.getItem('ninjaDuel.level')) || 2; } catch (e) {}
-function setLevel(n) { level = n; try { localStorage.setItem('ninjaDuel.level', n); } catch (e) {} }
 let mind;
 function resetMind() {
   mind = {
@@ -1199,11 +1216,13 @@ function prior(dist, seen, shur, a) {
 }
 
 function legal(a, e, d) {
-  if (a === 'quick' || a === 'combo') return d < 125;
-  if (a === 'kick') return d < 135;
-  if (a === 'heavy') return d < 150;
-  if (a === 'dash') return d > 70 && d < 310;
-  if (a === 'shuriken') return d > 150 && e.shurikenCd <= 0;
+  if (a === 'quick') return d < 125 && e.moveCooldowns.quick <= 0;
+  if (a === 'combo') return d < 125 && e.moveCooldowns.quick <= 0 &&
+    (e.moveCooldowns.kick <= 0 || e.moveCooldowns.heavy <= 0);
+  if (a === 'kick') return d < 135 && e.moveCooldowns.kick <= 0;
+  if (a === 'heavy') return d < 150 && e.moveCooldowns.heavy <= 0;
+  if (a === 'dash' || a === 'dodge') return d > 70 && d < 310 && e.moveCooldowns.dash <= 0;
+  if (a === 'shuriken') return d > 150 && e.moveCooldowns.shuriken <= 0;
   if (a === 'press') return d > 110;
   if (a === 'jumpIn') return d > 90 && d < 330;
   return true;
@@ -1212,7 +1231,7 @@ function legal(a, e, d) {
 function row(table, key, make) { return table[key] || (table[key] = ACTS.map(make)); }
 function qRows(s) {
   return [
-    row(brain.base, s.base, a => mode === 'pro' ? prior(s.dist, s.seen, s.shur, a) : 0),
+    row(brain.base, s.base, a => prior(s.dist, s.seen, s.shur, a)),
     row(brain.mine, s.full, () => 0)
   ];
 }
@@ -1281,12 +1300,14 @@ function learn(nextState, terminal) {
     const nr = qRows(nextState);
     future = Math.max(...ACTS.map((a, i) => legal(a, enemy, nextState.d) ? qVal(nr, i) : -1e9));
   }
-  const gamma = Math.pow(0.6, Math.max(0.1, mind.elapsed));
+  const gamma = Math.pow(0.88, Math.max(0.1, mind.elapsed));
   const r = qRows(L.s);
   const err = clamp(mind.reward + gamma * future - qVal(r, L.a), -4, 4);
   L.was0 = r[0][L.a]; L.was1 = r[1][L.a];
-  r[0][L.a] = clamp(r[0][L.a] + (mode === 'zero' ? 0.15 : 0.04) * err, -6, 6);
-  r[1][L.a] = clamp(r[1][L.a] + 0.18 * err, -6, 6);
+  const visitKey = L.s.full + '|' + L.a;
+  const visits = brain.visits[visitKey] = (brain.visits[visitKey] || 0) + 1;
+  const alpha = clamp(0.24 / Math.sqrt(1 + visits * 0.06), 0.06, 0.24);
+  r[1][L.a] = clamp(r[1][L.a] + alpha * err, -6, 6);
   brain.updates = (brain.updates || 0) + 1;
   mind.stats.reward += mind.reward;
   mind.lesson = {
@@ -1300,7 +1321,7 @@ function learn(nextState, terminal) {
 /* softmax: favours good ideas but is never perfectly predictable */
 function choose(e, s) {
   const r = qRows(s);
-  const temp = 0.22 + mind.nerves * 0.35 + 0.25 / (1 + brain.rounds * 0.4) + LEVELS[level][2];
+  const temp = 0.18 + mind.nerves * 0.32 + 0.3 / (1 + brain.rounds * 0.4);
   const ids = ACTS.map((a, i) => i).filter(i => legal(ACTS[i], e, s.d));
   const top = Math.max(...ids.map(i => qVal(r, i)));
   const w = ids.map(i => Math.exp((qVal(r, i) - top) / temp));
@@ -1451,9 +1472,8 @@ function aiUpdate(e, p, dt) {
   const a = choose(e, s);
   mind.last = { s, a };
   startPlan(e, ACTS[a], s);
-  mind.react = clamp(rand(0.19, 0.29) + mind.nerves * 0.06 - (predictMove() !== '?' ? 0.02 : 0), 0.17, 0.36) + LEVELS[level][1];
+  mind.react = clamp(rand(0.19, 0.29) + mind.nerves * 0.06 - (predictMove() !== '?' ? 0.02 : 0), 0.17, 0.36);
   mind.think = Math.random() < 0.08 ? rand(0.16, 0.34) : rand(0.0, 0.08);   /* tiny hesitations */
-  mind.think += rand(0, LEVELS[level][3]);
   runPlan(e, o, dt);
 }
 
@@ -1522,7 +1542,7 @@ function drawHUD() {
     ctx.font = "700 13px 'Segoe UI',system-ui,sans-serif";
     ctx.fillStyle = 'rgba(190,210,255,.85)';
     ctx.fillText(
-      'A/D move    SPACE jump    S block / parry    ·    J quick slash    K heavy slash    L kick    U shuriken    I dash strike    ·    P pause    B AI mind    0 reset AI    M menu    TAB analysis    1/2/3 difficulty',
+      'A/D move    SPACE jump    S block / parry    ·    J quick slash    K heavy slash    L kick    U shuriken    I dash strike    ·    P pause    B AI mind    0 reset AI    M menu    TAB analysis',
       W / 2, H - 34, W - 40);
     ctx.restore();
   }
@@ -1532,21 +1552,39 @@ function drawHUD() {
   ctx.textAlign = 'left';
   ctx.font = "700 11px 'Segoe UI',system-ui,sans-serif";
   const moves = [
-    ['J', 'QUICK SLASH', '#8fe6ff'],
-    ['K', 'HEAVY SLASH', '#ffd75e'],
-    ['L', 'ROUNDHOUSE', '#b8ff9e'],
-    ['U', 'SHURIKEN', '#9fc8ff'],
-    ['I', 'DASH STRIKE', '#d5a6ff'],
+    ['J', 'QUICK SLASH', '#8fe6ff', 'quick'],
+    ['K', 'HEAVY SLASH', '#ffd75e', 'heavy'],
+    ['L', 'ROUNDHOUSE', '#b8ff9e', 'kick'],
+    ['U', 'SHURIKEN', '#9fc8ff', 'shuriken'],
+    ['I', 'DASH STRIKE', '#d5a6ff', 'dash'],
     ['S', 'BLOCK / PARRY', '#ffe58a']
   ];
   let yy = 132;
-  for (const [k, label, col] of moves) {
+  for (const [k, label, col, move] of moves) {
     ctx.fillStyle = 'rgba(8,10,20,.55)';
     ctx.beginPath(); ctx.roundRect(W - 208, yy - 13, 178, 21, 5); ctx.fill();
     ctx.fillStyle = col;
     ctx.fillText(k, W - 198, yy + 2);
     ctx.fillStyle = 'rgba(220,232,255,.65)';
     ctx.fillText(label, W - 148, yy + 2);
+    if (move) {
+      const remaining = player.moveCooldowns[move];
+      const ratio = clamp(remaining / MAX_ATTACK_COOLDOWN, 0, 1);
+      ctx.fillStyle = 'rgba(255,255,255,.14)';
+      ctx.fillRect(W - 198, yy + 6, 160, 3);
+      if (ratio > 0) {
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.9;
+        ctx.fillRect(W - 198, yy + 6, 160 * ratio, 3);
+        ctx.globalAlpha = 1;
+      }
+      ctx.textAlign = 'right';
+      ctx.font = "700 9px 'Segoe UI',system-ui,sans-serif";
+      ctx.fillStyle = remaining > 0 ? 'rgba(220,232,255,.62)' : '#9dff9e';
+      ctx.fillText(remaining > 0 ? remaining.toFixed(1) + 's' : 'READY', W - 35, yy + 2);
+      ctx.textAlign = 'left';
+      ctx.font = "700 11px 'Segoe UI',system-ui,sans-serif";
+    }
     yy += 25;
   }
   ctx.restore();
@@ -1556,10 +1594,10 @@ function drawMind() {
   if (!state.showMind) return;
   const next = predictMove();
   const lines = [
-    'RAIJIN (' + (mode === 'zero' ? 'from zero' : 'pretrained') + '): ' + mind.thought,
+    'RAIJIN · ADAPTIVE: ' + mind.thought,
     'rounds learned ' + brain.rounds + '   (AI ' + brain.wins + ' : ' + brain.losses + ' you)',
     'expects you to: ' + (next === '?' ? 'not sure yet' : next),
-    LEVELS[level][0] + ' · reaction ' + Math.round(mind.react * 1000) + ' ms'
+    'single difficulty · reaction ' + Math.round(mind.react * 1000) + ' ms'
   ];
   ctx.save();
   ctx.fillStyle = 'rgba(8,10,20,.6)';
@@ -1608,7 +1646,7 @@ function drawAnalysis() {
   };
   g.save();
   g.fillStyle = 'rgba(4,5,12,.9)'; g.fillRect(0, 0, W, H);
-  text('AI ANALYSIS · ' + (mode === 'zero' ? 'Q-learning from zero' : 'Pretrained Q-learning'), 20, 30, white, 19, 900);
+  text('AI ANALYSIS · ADAPTIVE Q-LEARNING', 20, 30, white, 19, 900);
   text('Tab close  ·  P pause to study', W - 20, 30, dim, 13, 600, 'right');
 
   /* win probability */
@@ -1636,7 +1674,7 @@ function drawAnalysis() {
     ['distance', D ? ['close', 'mid', 'far', 'very far'][D.s.dist] + ' (' + Math.round(D.s.d) + ' px)' : '-'],
     ['you look', D ? D.s.seen : '-'],
     ['blade incoming', D && D.s.shur ? 'yes' : 'no'],
-    ['reaction delay', Math.round(mind.react * 1000) + ' ms  (' + LEVELS[level][0] + ')'],
+    ['reaction delay', Math.round(mind.react * 1000) + ' ms  (balanced)'],
     ['randomness', D ? D.temp.toFixed(2) + (D.explore ? '  · trying something new' : '  · using best idea') : '-']
   ];
   rows.forEach((r, i) => { text(r[0], 34, 290 + i * 20, dim, 12); text(r[1], 160, 290 + i * 20, white, 12, 700); });
@@ -1760,6 +1798,26 @@ function drawKO() {
   ctx.restore();
 }
 
+function drawRoundIntro() {
+  const ready = state.roundIntro > 0.8;
+  const phase = ready ? state.roundIntro - 0.8 : state.roundIntro;
+  const alpha = clamp(phase / 0.35, 0, 1);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = 'rgba(4,5,12,.24)';
+  ctx.fillRect(0, H * 0.37, W, 120);
+  ctx.textAlign = 'center';
+  ctx.font = "800 14px 'Segoe UI',system-ui,sans-serif";
+  ctx.fillStyle = '#9fc8ff';
+  ctx.fillText('SHADOW CLASH  ·  ROUND 01', W / 2, H * 0.37 + 27);
+  ctx.font = "900 54px 'Segoe UI',system-ui,sans-serif";
+  ctx.fillStyle = ready ? '#eef3ff' : '#ff8a5c';
+  ctx.shadowColor = ready ? 'rgba(111,230,255,.55)' : 'rgba(255,106,76,.6)';
+  ctx.shadowBlur = 22;
+  ctx.fillText(ready ? 'READY' : 'FIGHT!', W / 2, H * 0.37 + 86);
+  ctx.restore();
+}
+
 /* ------------------------------------------------------------------ */
 /* RENDER                                                             */
 /* ------------------------------------------------------------------ */
@@ -1786,6 +1844,7 @@ function render() {
 
   drawHUD();
   drawMind();
+  if (state.roundIntro > 0 && !state.menu) drawRoundIntro();
   if (state.ko) drawKO();
   if (state.analysis && !state.menu) drawAnalysis();
   if (state.paused && !state.analysis) drawPause();
@@ -1798,14 +1857,18 @@ function update(dt) {
   state.t += dt;
   updatePetals(dt);
 
-  if (!player.dead) updatePlayer(player, enemy, dt);
-  else player.moveInput = 0;
+  if (state.roundIntro > 0) {
+    state.roundIntro = Math.max(0, state.roundIntro - dt);
+  } else {
+    if (!player.dead) updatePlayer(player, enemy, dt);
+    else player.moveInput = 0;
 
-  aiUpdate(enemy, player, dt);
+    aiUpdate(enemy, player, dt);
 
-  updateFighter(player, enemy, dt);
-  updateFighter(enemy, player, dt);
-  resolveOverlap(player, enemy);
+    updateFighter(player, enemy, dt);
+    updateFighter(enemy, player, dt);
+    resolveOverlap(player, enemy);
+  }
 
   updateProjectiles(dt);
   updateFx(dt);
@@ -1815,23 +1878,27 @@ function update(dt) {
   if (state.ko) state.koTimer += dt;
 }
 
-let lastTime = performance.now();
+const FIXED_DT = 1 / 120;
+let lastTime = performance.now(), accumulator = 0;
 function loop(now) {
   const realDt = Math.min(0.05, (now - lastTime) / 1000);
   lastTime = now;
-
-  let dt = realDt;
-  if (state.hitstop > 0) {
-    state.hitstop -= realDt;
-    dt *= 0.10;
-  }
-  if (state.ko) dt *= 0.45;
+  accumulator += realDt;
 
   state.shake *= Math.pow(0.0018, realDt);
   if (state.shake < 0.2) state.shake = 0;
   if (state.hint > 0 && !state.paused) state.hint -= realDt;
 
-  if (!state.paused && !state.menu) update(dt);
+  while (accumulator >= FIXED_DT) {
+    let dt = FIXED_DT;
+    if (state.hitstop > 0) {
+      state.hitstop -= FIXED_DT;
+      dt *= 0.10;
+    }
+    if (state.ko) dt *= 0.45;
+    if (!state.paused && !state.menu) update(dt);
+    accumulator -= FIXED_DT;
+  }
   render();
   requestAnimationFrame(loop);
 }
@@ -1853,8 +1920,6 @@ window.addEventListener('keydown', ev => {
   if (ev.code === 'KeyB') state.showMind = !state.showMind;
   if (ev.code === 'Digit0') { forgetBrain(); addText(W / 2, 200, 'AI MEMORY RESET', '#ffe58a', 22); }
   if (state.paused) return;
-  const lv = { Digit1: 1, Digit2: 2, Digit3: 3 }[ev.code];
-  if (lv) { setLevel(lv); addText(W / 2, 200, 'DIFFICULTY: ' + LEVELS[lv][0].toUpperCase(), '#ffe58a', 22); }
 
   if (ev.code === 'KeyR' && state.ko) resetGame();
   if (state.ko || !player || player.dead || player.hitstun > 0) return;
@@ -1874,7 +1939,7 @@ canvas.addEventListener('mousedown', ev => {
   initAudio();
   window.focus();
   if (state.paused) { state.paused = false; return; }
-  if (!player || player.dead || player.hitstun > 0) return;
+  if (state.ko || state.roundIntro > 0 || !player || player.dead || player.hitstun > 0) return;
   if (ev.button === 0) startAction(player, 'quick');
   if (ev.button === 2) startAction(player, 'shuriken');
 });
@@ -1885,26 +1950,20 @@ canvas.addEventListener('mousedown', ev => {
 const menu = document.getElementById('menu');
 function openMenu() {
   saveBrain();
-  const current = mode;
-  for (const [m, id] of [['zero', 'sZero'], ['pro', 'sPro']]) {
-    setMode(m);
-    document.getElementById(id).textContent = brain.rounds + ' matches learned  ·  AI ' + brain.wins + ' : ' + brain.losses + ' you';
-  }
-  setMode(current);
+  document.getElementById('record').textContent =
+    brain.rounds + ' matches learned  ·  AI ' + brain.wins + ' : ' + brain.losses + ' you';
   state.menu = true;
   menu.hidden = false;
 }
-function play(m) {
+function play() {
   initAudio();
-  setMode(m);
   state.menu = false;
   menu.hidden = true;
   if (document.activeElement) document.activeElement.blur();
   window.focus();
   resetGame();
 }
-document.getElementById('mZero').onclick = () => play('zero');
-document.getElementById('mPro').onclick = () => play('pro');
+document.getElementById('play').onclick = () => play();
 
 function resetGame() {
   state.particles.length = 0;
@@ -1913,6 +1972,7 @@ function resetGame() {
   state.projectiles.length = 0;
   state.hitstop = 0;
   state.shake = 0;
+  state.roundIntro = 1.7;
   state.ko = false;
   state.koTimer = 0;
   state.winner = '';

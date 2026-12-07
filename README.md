@@ -1,7 +1,7 @@
 # Ninja Duel
 
 <p align="center">
-  <strong>A fast 1v1 ninja fighting game with adaptive Q-learning AI opponents.</strong>
+  <strong>A fast 1v1 ninja fighting game with one persistent, adaptive Q-learning rival.</strong>
 </p>
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -30,11 +30,11 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 
 ## Features
 
-- Single-player 1v1 combat against adaptive Q-learning AI
-- Easy, normal, and hard difficulty levels
+- Single-player 1v1 combat against one balanced, adaptive Q-learning AI
 - Quick slash, heavy slash, kick, dash, and shuriken attacks
+- Brief, move-specific attack cooldowns; movement and jumping stay unrestricted
 - Blocking, parries, jumping, knockback, hit stun, and rematches
-- Separate saved memories for fresh and pre-trained AI modes
+- Persistent AI learning and player-habit tracking between matches
 - Local match statistics and AI learning data
 - Responsive Canvas rendering and synthetic sound effects
 - Offline support through a service worker
@@ -44,7 +44,7 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 
 Play online at [DeveloperPuneet.github.io/NinjaDuel](https://developerpuneet.github.io/NinjaDuel/), or serve the repository locally with the instructions below.
 
-The game starts with an opponent-selection menu. Choose **Q-learning AI** for an opponent that learns from scratch, or **Pretrained Q-learning AI** for an opponent with initial training that continues adapting.
+The game starts with a single-opponent menu. The adaptive rival starts with basic fighting knowledge, then updates its strategy from match outcomes and the moves it observes you use.
 
 ## Browser support
 
@@ -71,7 +71,6 @@ The game starts with an opponent-selection menu. Choose **Q-learning AI** for an
 | Toggle analysis screen | `Tab` |
 | Reset AI memory | `0` |
 | Open opponent menu | `M` |
-| Choose difficulty | `1`, `2`, or `3` |
 | Rematch | `R` after a KO |
 
 ## Run locally
@@ -118,14 +117,14 @@ You can also open `index.html` directly, although an HTTP server is recommended 
 
 ## How the AI works
 
-The enemy uses a Q-learning-inspired state-action table:
+The enemy uses a Q-learning state-action table:
 
-1. It observes the player's distance band and recent action state.
-2. It chooses from movement and combat actions using stored values.
-3. Outcomes from combat update the local table.
-4. The values are saved to browser `localStorage`.
+1. It observes distance, visible actions, incoming projectiles, health advantage, and recent player habits after a reaction delay.
+2. It selects among movement, defense, and attack actions using prior fighting knowledge and a softmax exploration policy.
+3. Combat outcomes update state-action values with a temporal-difference learning rule and a visit-adjusted learning rate.
+4. Its policy, habits, match record, and learning progress are saved to browser `localStorage`.
 
-The **Q-learning AI** mode begins with an empty learnable table. The **Pretrained Q-learning AI** mode begins with practice values and continues learning. Statistics and learned values remain in the current browser; clearing site data removes them.
+There is one balanced difficulty; the AI's reaction delay stays imperfect and consistent while its decisions improve through learning. Existing AI memory is migrated where available. Statistics and learned values remain in the current browser; clearing site data removes them.
 
 ## Contributing
 

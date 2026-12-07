@@ -20,7 +20,7 @@ Before requesting help:
 
 ### Progress or AI memory disappeared
 
-Q-learning data and difficulty are stored in browser `localStorage`. Clearing site data, private browsing, changing browsers, or switching devices will reset or separate that data.
+Q-learning data and match statistics are stored in browser `localStorage`. Clearing site data, private browsing, changing browsers, or switching devices will reset or separate that data.
 
 ### The old version is still shown
 

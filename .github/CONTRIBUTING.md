@@ -25,10 +25,9 @@ Open `http://localhost:8080`. A modern browser with Canvas and `localStorage` su
 2. Make the smallest complete change for the requested behavior.
 3. Test the relevant browser interactions:
    - movement, jumping, blocking, attacks, and parries
-   - difficulty selection and pause/resume
+   - the single balanced difficulty and pause/resume
    - rematches and opponent menu
-   - fresh and pretrained AI modes
-   - AI memory reset and browser refresh persistence
+   - attack cooldowns, AI memory reset, and browser refresh persistence
    - desktop and mobile viewport behavior
    - PWA caching when testing a localhost or HTTPS deployment
 4. Keep JavaScript consistent with the existing plain-script style.

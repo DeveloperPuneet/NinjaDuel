@@ -8,7 +8,7 @@
 [![GitHub issues](https://img.shields.io/github/issues/DeveloperPuneet/NinjaDuel)](https://github.com/DeveloperPuneet/NinjaDuel/issues)
 [![GitHub stars](https://img.shields.io/github/stars/DeveloperPuneet/NinjaDuel)](https://github.com/DeveloperPuneet/NinjaDuel/stargazers)
 
-Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript, and the Canvas API. Fight against an AI that starts from pre-trained Q-learning values or one that knows nothing and learns through every match. The project runs entirely in the browser and is installable as a Progressive Web App.
+Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript, and the Canvas API. Face one adaptive rival that reads player habits and learns from every match. The project runs entirely in the browser and is installable as a Progressive Web App.
 
 ## Screenshots
 
@@ -32,9 +32,13 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 
 - Single-player 1v1 combat against one balanced, adaptive Q-learning AI
 - Quick slash, heavy slash, kick, dash, and shuriken attacks
-- Brief, move-specific attack cooldowns; movement and jumping stay unrestricted
+- Both fighters respect brief, move-specific attack cooldowns; movement and jumping stay unrestricted
 - Blocking, parries, jumping, knockback, hit stun, and rematches
+- Post-round result cards with combat stats and a continuous next-round flow
 - Persistent AI learning and player-habit tracking between matches
+- Separate named local profiles for different players
+- Context-aware decisions, gentle performance balancing, and explainable AI insights
+- Detailed ninja armor, animated hands, and more expressive movement
 - Local match statistics and AI learning data
 - Responsive Canvas rendering and synthetic sound effects
 - Offline support through a service worker
@@ -71,7 +75,7 @@ The game starts with a single-opponent menu. The adaptive rival starts with basi
 | Toggle analysis screen | `Tab` |
 | Reset AI memory | `0` |
 | Open opponent menu | `M` |
-| Rematch | `R` after a KO |
+| Continue to next round | `R` on the result screen |
 
 ## Run locally
 
@@ -119,12 +123,12 @@ You can also open `index.html` directly, although an HTTP server is recommended 
 
 The enemy uses a Q-learning state-action table:
 
-1. It observes distance, visible actions, incoming projectiles, health advantage, and recent player habits after a reaction delay.
-2. It selects among movement, defense, and attack actions using prior fighting knowledge and a softmax exploration policy.
-3. Combat outcomes update state-action values with a temporal-difference learning rule and a visit-adjusted learning rate.
-4. Its policy, habits, match record, and learning progress are saved to browser `localStorage`.
+1. It observes distance, visible actions, incoming projectiles, relative health, attack cooldowns, match phase, its previous choice, and a delayed profile of player habits.
+2. It selects among movement, defense, and attack actions using prior fighting knowledge, profile-based counters, and a softmax exploration policy.
+3. Combat outcomes update state-action values with a temporal-difference learning rule; action outcomes and repetition are also evaluated across matches.
+4. Its policy, decaying player profile, match record, and learning progress are saved separately by local fighter profile in browser `localStorage`.
 
-There is one balanced difficulty; the AI's reaction delay stays imperfect and consistent while its decisions improve through learning. Existing AI memory is migrated where available. Statistics and learned values remain in the current browser; clearing site data removes them.
+There is one balanced difficulty. The rival gently adjusts reaction, exploration, and learning based on recent results, with bounded changes to avoid abrupt or unfair difficulty spikes. Its mind and analysis views explain predictions, confidence, decision factors, cooldown readiness, and recent learning. Existing AI memory is migrated to the default profile where available. Statistics and learned values remain in the current browser; clearing site data removes them.
 
 ## Contributing
 

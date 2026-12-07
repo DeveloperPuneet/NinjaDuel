@@ -12,6 +12,7 @@ The browser may store the following locally in `localStorage`:
 
 - learned AI Q-values
 - observed player habits and AI learning progress
+- user-selected local fighter profile names
 - match wins and losses
 - match count
 

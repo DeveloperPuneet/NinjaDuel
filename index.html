@@ -44,6 +44,7 @@
   <datalist id="profileChoices"></datalist>
   <small class="profile-help">Choose a saved profile or enter a name to keep learning separate.</small>
   <button id="play"><b>ENTER THE DOJO</b><span>One balanced difficulty · your rival learns between rounds</span><small id="record"></small></button>
+  <button id="playZero"><b>ZERO PRIOR</b><span>No pretraining, no built-in tactics · learns only from you</span><small id="recordZero"></small></button>
   <div class="details" aria-label="Game features">
     <span>Persistent learning</span><span>Perfect parries</span><span>Fast, fair cooldowns</span>
   </div>
@@ -972,7 +973,7 @@ function applyHit(att, def, A, dir) {
   /* blocked */
   if (def.blocking) {
     if (def.blockElapsed < 0.22) {
-      mind.reward += att === enemy ? -0.8 : 0.8;
+      mind.reward += shaping(att === enemy ? -0.8 : 0.8);
       if (att.act) att.moveCooldowns[att.act.name] = ATTACK_COOLDOWNS[att.act.name];
       att.hitstun = 0.85;
       att.act = null;
@@ -987,7 +988,7 @@ function applyHit(att, def, A, dir) {
       return;
     }
     def.hp -= A.dmg * 0.14;
-    mind.reward += def === enemy ? 0.25 : -0.25;
+    mind.reward += shaping(def === enemy ? 0.25 : -0.25);
     def.knockVx = dir * A.kb * 0.28;
     def.blockElapsed = 1;
     sparks(hitX, hitY, 11, Math.atan2(-40, -dir), '#8fd3ff');
@@ -1262,20 +1263,29 @@ const CURRENT_PROFILE_KEY = 'ninjaDuel.currentProfile';
 const DEFAULT_PROFILE = 'Player 1';
 function normalizeProfileName(name) { return String(name || '').trim().slice(0, 24) || DEFAULT_PROFILE; }
 const profileSlug = name => encodeURIComponent(normalizeProfileName(name).toLocaleLowerCase());
-const profileBrainKey = name => 'ninjaDuel.brain.v4.' + profileSlug(name);
+/* 'pretrained' is the default balanced rival. 'zero' (Zero Prior) starts with an empty
+   Q-table, no prior() heuristics, no hand-tuned decision bonuses and no rubber-banding:
+   everything it does comes from rewards. Each mode keeps its own memory per profile. */
+let aiMode = 'pretrained';
+const isZeroPrior = (mode = aiMode) => mode === 'zero';
+/* shaping rewards are hints about HOW to fight (parry, block, whiff, time, distance).
+   Zero Prior learns only from outcomes: damage dealt/taken and the KO. */
+const shaping = value => isZeroPrior() ? 0 : value;
+const profileBrainKey = (name, mode = aiMode) =>
+  'ninjaDuel.brain.v4.' + profileSlug(name) + (isZeroPrior(mode) ? '.zero' : '');
 let activeProfile = DEFAULT_PROFILE;
 try { activeProfile = normalizeProfileName(localStorage.getItem(CURRENT_PROFILE_KEY)); } catch (e) {}
 
-function newBrain() {
+function newBrain(mode = aiMode) {
   return {
-    base: JSON.parse(JSON.stringify(PRETRAINED)), mine: {}, habit: {}, visits: {},
+    base: isZeroPrior(mode) ? {} : JSON.parse(JSON.stringify(PRETRAINED)), mine: {}, habit: {}, visits: {},
     playerProfile: { moves: {}, recent: [], shift: 0, samples: 0, behaviors: {}, behaviorRecent: [], behaviorShift: 0, sequences: {} },
     evaluation: { actions: {}, matches: [] },
     rounds: 0, wins: 0, losses: 0
   };
 }
-function normalizeBrain(saved) {
-  const fresh = newBrain();
+function normalizeBrain(saved, mode = aiMode) {
+  const fresh = newBrain(mode);
   return {
     ...fresh, ...saved,
     playerProfile: { ...fresh.playerProfile, ...(saved.playerProfile || {}),
@@ -1290,13 +1300,14 @@ function normalizeBrain(saved) {
     visits: saved.visits || {}
   };
 }
-function loadBrain(profile = activeProfile) {
+function loadBrain(profile = activeProfile, mode = aiMode) {
   try {
-    const saved = localStorage.getItem(profileBrainKey(profile));
+    const saved = localStorage.getItem(profileBrainKey(profile, mode));
     if (saved) {
       const brain = JSON.parse(saved);
-      if (brain && brain.base && brain.mine) return normalizeBrain(brain);
-    } else if (profileSlug(profile) === profileSlug(DEFAULT_PROFILE)) {
+      if (brain && brain.base && brain.mine) return normalizeBrain(brain, mode);
+    } else if (!isZeroPrior(mode) && profileSlug(profile) === profileSlug(DEFAULT_PROFILE)) {
+      /* legacy migration merges PRETRAINED in, so it never applies to a Zero Prior brain */
       const legacy = localStorage.getItem(BRAIN_KEY) ||
         localStorage.getItem('ninjaDuel.brain.v2.pro') ||
         localStorage.getItem('ninjaDuel.brain.v2.zero');
@@ -1306,7 +1317,7 @@ function loadBrain(profile = activeProfile) {
       }
     }
   } catch (e) {}
-  return newBrain();
+  return newBrain(mode);
 }
 let brain = loadBrain(activeProfile);
 function saveBrain() {
@@ -1328,6 +1339,13 @@ function setActiveProfile(name) {
     activeProfile = next;
   }
   try { localStorage.setItem(CURRENT_PROFILE_KEY, activeProfile); } catch (e) {}
+}
+function setAiMode(mode) {
+  const next = isZeroPrior(mode) ? 'zero' : 'pretrained';
+  if (next === aiMode) return;
+  saveBrain();
+  aiMode = next;
+  brain = loadBrain(activeProfile);
 }
 function forgetBrain() { brain = newBrain(); saveBrain(); resetMind(); }
 
@@ -1381,7 +1399,7 @@ function legal(a, e, d) {
 function row(table, key, make) { return table[key] || (table[key] = ACTS.map(make)); }
 function qRows(s) {
   return [
-    row(brain.base, s.base, a => prior(s.dist, s.seen, s.shur, a)),
+    row(brain.base, s.base, a => isZeroPrior() ? 0 : prior(s.dist, s.seen, s.shur, a)),
     row(brain.mine, s.full, () => 0)
   ];
 }
@@ -1566,6 +1584,7 @@ function readState(e, o) {
 }
 
 function adaptiveBalance() {
+  if (isZeroPrior()) return 0; /* no rubber-banding: the learning curve stays honest */
   const results = brain.evaluation.matches.slice(-4);
   if (results.length < 2) return 0;
   const playerScore = results.reduce((sum, match) => sum + match.playerScore, 0) / results.length;
@@ -1573,6 +1592,7 @@ function adaptiveBalance() {
 }
 
 function balanceLabel(balance = adaptiveBalance()) {
+  if (isZeroPrior()) return 'no balancing (zero prior)';
   if (brain.evaluation.matches.length < 2) return 'learning your pace';
   if (balance < -0.25) return 'rival easing pressure';
   if (balance > 0.25) return 'rival sharpening gently';
@@ -1597,7 +1617,7 @@ function evaluationSummary() {
 
 function actionValue(rows, index, stateInfo) {
   let value = qVal(rows, index);
-  if (!stateInfo) return value;
+  if (!stateInfo || isZeroPrior()) return value; /* Zero Prior: learned values only */
   const action = ACTS[index];
   const profile = stateInfo.profile;
   const incoming = ['quick', 'heavy', 'kick', 'dash', 'shuriken'].includes(profile.predicted);
@@ -1653,6 +1673,9 @@ function learn(nextState, terminal) {
   const visits = brain.visits[visitKey] = (brain.visits[visitKey] || 0) + 1;
   const alpha = clamp((0.24 / Math.sqrt(1 + visits * 0.06)) * (1 + mind.balance * 0.1), 0.06, 0.26);
   r[1][L.a] = clamp(r[1][L.a] + alpha * err, -6, 6);
+  /* Zero Prior has no pretrained base row, so it also learns the coarse situation
+     (distance + what it sees) to carry lessons across similar fine-grained states */
+  if (isZeroPrior()) r[0][L.a] = clamp(r[0][L.a] + 0.15 * err, -6, 6);
   brain.updates = (brain.updates || 0) + 1;
   const actionStats = brain.evaluation.actions[ACTS[L.a]] ||
     (brain.evaluation.actions[ACTS[L.a]] = { samples: 0, meanReward: 0, positive: 0 });
@@ -1849,7 +1872,7 @@ function aiUpdate(e, p, dt) {
 
   /* an attack that hit only air is a mistake worth remembering */
   if (mind.wasAct && e.act !== mind.wasAct && !e.hasHit && ATTACKS[mind.wasAct.name].melee &&
-      mind.last && ACTS[mind.last.a] !== 'dodge') mind.reward -= 0.2;
+      mind.last && ACTS[mind.last.a] !== 'dodge') mind.reward -= shaping(0.2);
   mind.wasAct = e.act;
 
   if (e.hitstun > 0) { e.moveInput = 0; mind.plan = null; mind.think = Math.max(mind.think, rand(0.04, 0.16)); return; }
@@ -1860,7 +1883,7 @@ function aiUpdate(e, p, dt) {
   if (mind.think > 0 || e.act || e.blocking) return;
 
   const s = readState(e, o);
-  mind.reward -= 0.05 * mind.elapsed + (s.dist === 3 ? 0.1 * mind.elapsed : 0);
+  mind.reward -= shaping(0.05 * mind.elapsed + (s.dist === 3 ? 0.1 * mind.elapsed : 0));
   learn(s, false);
   const a = choose(e, s);
   mind.last = { s, a };
@@ -1923,7 +1946,7 @@ function drawHealthBar(f, x, y, w, h, side, name, cA, cB) {
 
 function drawHUD() {
   drawHealthBar(player, 56, 46, 470, 20, 'left', 'KAGE  (YOU)', '#2f9be0', '#6fe6ff');
-  drawHealthBar(enemy, W - 56 - 470, 46, 470, 20, 'right', 'RAIJIN  (LEARNING AI)', '#c0392b', '#ff8a5c');
+  drawHealthBar(enemy, W - 56 - 470, 46, 470, 20, 'right', isZeroPrior() ? 'RAIJIN  (ZERO PRIOR AI)' : 'RAIJIN  (LEARNING AI)', '#c0392b', '#ff8a5c');
 
   /* center emblem */
   ctx.save();
@@ -2078,7 +2101,7 @@ function drawAnalysis() {
   };
   g.save();
   g.fillStyle = 'rgba(4,5,12,.9)'; g.fillRect(0, 0, W, H);
-  text('AI ANALYSIS · ADAPTIVE Q-LEARNING', 20, 30, white, 19, 900);
+  text('AI ANALYSIS · ' + (isZeroPrior() ? 'ZERO PRIOR Q-LEARNING' : 'ADAPTIVE Q-LEARNING'), 20, 30, white, 19, 900);
   text('Tab close  ·  P pause to study', W - 20, 30, dim, 13, 600, 'right');
 
   /* win probability */
@@ -2456,6 +2479,7 @@ const menu = document.getElementById('menu');
 const profileInput = document.getElementById('profileName');
 const profileChoices = document.getElementById('profileChoices');
 const recordLabel = document.getElementById('record');
+const recordZeroLabel = document.getElementById('recordZero');
 function refreshProfileChoices() {
   let names = [];
   try {
@@ -2471,8 +2495,12 @@ function refreshProfileChoices() {
   });
 }
 function showProfileRecord(name) {
-  const selected = profileSlug(name) === profileSlug(activeProfile) ? brain : loadBrain(name);
-  recordLabel.textContent = selected.rounds + ' matches learned  ·  AI ' + selected.wins + ' : ' + selected.losses + ' you';
+  const recordFor = mode => {
+    const selected = profileSlug(name) === profileSlug(activeProfile) && mode === aiMode ? brain : loadBrain(name, mode);
+    return selected.rounds + ' matches learned  ·  AI ' + selected.wins + ' : ' + selected.losses + ' you';
+  };
+  recordLabel.textContent = recordFor('pretrained');
+  recordZeroLabel.textContent = recordFor('zero');
 }
 profileInput.addEventListener('change', () => showProfileRecord(normalizeProfileName(profileInput.value)));
 function openMenu() {
@@ -2483,8 +2511,9 @@ function openMenu() {
   state.menu = true;
   menu.hidden = false;
 }
-function play() {
+function play(mode = 'pretrained') {
   initAudio();
+  setAiMode(mode);
   setActiveProfile(profileInput.value);
   saveBrain();
   state.round = 1;
@@ -2496,7 +2525,8 @@ function play() {
   window.focus();
   resetGame();
 }
-document.getElementById('play').onclick = () => play();
+document.getElementById('play').onclick = () => play('pretrained');
+document.getElementById('playZero').onclick = () => play('zero');
 
 function resetGame() {
   state.particles.length = 0;

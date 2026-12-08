@@ -31,6 +31,7 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 ## Features
 
 - Single-player 1v1 combat against one balanced, adaptive Q-learning AI
+- Optional Zero Prior rival that starts with no fighting knowledge and learns only from rewards
 - Quick slash, heavy slash, kick, dash, and shuriken attacks
 - Both fighters respect brief, move-specific attack cooldowns; movement and jumping stay unrestricted
 - Blocking, parries, jumping, knockback, hit stun, and rematches
@@ -49,7 +50,7 @@ Ninja Duel is a browser-based 2D fighting game built with HTML, CSS, JavaScript,
 
 Play online at [DeveloperPuneet.github.io/NinjaDuel](https://developerpuneet.github.io/NinjaDuel/), or serve the repository locally with the instructions below.
 
-The game starts with a single-opponent menu. The adaptive rival starts with basic fighting knowledge, then updates its strategy from match outcomes and the moves it observes you use.
+The game starts with a single-opponent menu. The adaptive rival starts with basic fighting knowledge, then updates its strategy from match outcomes and the moves it observes you use. Choose **Zero Prior** instead to face a rival that starts with no knowledge at all (see [Zero Prior mode](#zero-prior-mode)).
 
 ## Browser support
 
@@ -131,6 +132,21 @@ The enemy uses a Q-learning state-action table:
 5. Its policy, decaying player profile, prediction history, match record, and learning progress are saved separately by local fighter profile in browser `localStorage`.
 
 There is one balanced difficulty. The rival gently adjusts reaction, exploration, and learning based on recent results, with bounded changes to avoid abrupt or unfair difficulty spikes. Its mind and analysis views explain predictions, confidence, decision factors, cooldown readiness, and recent learning. Existing AI memory is migrated to the default profile where available. Statistics and learned values remain in the current browser; clearing site data removes them.
+
+### Zero Prior mode
+
+The **Zero Prior** menu option is an opt-in experiment: the rival starts with no fighting knowledge and discovers its strategy entirely through rewards. The default balanced rival is unchanged.
+
+Compared with the default rival, Zero Prior turns off:
+
+- the pretrained base Q-table and the `prior()` starting heuristics (all values start at 0)
+- the hand-tuned decision bonuses (prediction-based block/dodge, late-round heavy attacks, repeat penalty)
+- adaptive balancing (no easing or sharpening based on your recent results)
+- reward shaping (parry and block bonuses, whiff penalty, time and long-range penalties): it learns only from outcomes, meaning damage dealt and taken plus the KO
+
+It keeps the same game rules, reaction delay, exploration policy, and move execution (including the built-in guard tap while closing in on a shuriken), so the only difference is what it knows and what it is rewarded for. Because it has no pretrained base row, it also learns coarse state values to carry lessons across similar situations.
+
+Expect it to look clumsy and random for the first rounds; that is the point. Zero Prior memory is stored separately for each profile, so it never overwrites the default rival, and `0` resets only the memory of the mode you are playing.
 
 ## Contributing
 

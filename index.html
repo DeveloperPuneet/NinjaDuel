@@ -6,13 +6,13 @@
 <title>NINJA DUEL — Shadow Clash</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<meta name="theme-color" content="#04050c">
+<meta name="theme-color" content="#04050c">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">
 <style>
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{height:100%;overflow:hidden;background:#04050c;font-family:'Segoe UI',system-ui,sans-serif}
   #wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;
         background:radial-gradient(circle at 50% 40%,#141a33,#04050c 70%)}
-  canvas{display:block;max-width:100%;max-height:100%;aspect-ratio:16/9;border-radius:12px;cursor:crosshair;
+  canvas{display:block;width:min(100vw,177.78vh);height:auto;max-height:100dvh;aspect-ratio:16/9;border-radius:12px;cursor:crosshair;touch-action:none;
          box-shadow:0 26px 80px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.07),
                     inset 0 0 140px rgba(0,0,0,.6)}
   #menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;overflow:auto;background:radial-gradient(ellipse at 50% 35%,rgba(30,43,78,.82),rgba(4,5,12,.97) 68%);color:#e8efff;text-align:center}
@@ -31,10 +31,32 @@
   #profileName{width:min(280px,100%);padding:10px 13px;border:1px solid #39456f;border-radius:8px;background:rgba(8,10,20,.75);color:#eef3ff;font:600 14px 'Segoe UI',system-ui,sans-serif;text-align:center}
   #profileName:focus{outline:2px solid #4fd2ff;outline-offset:2px}
   #menu .profile-help{font-size:11px;color:#8190b1}
+
+  #brandLink{position:fixed;top:14px;right:16px;z-index:20;display:flex;align-items:center;gap:9px;padding:8px 13px;border:1px solid rgba(111,230,255,.38);border-radius:999px;background:rgba(5,10,24,.78);color:#eef6ff;text-decoration:none;font-size:12px;font-weight:900;letter-spacing:1.5px;box-shadow:0 6px 24px #0006}
+  #brandLink .brandMark{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:linear-gradient(135deg,#65e6ff,#7b8cff);color:#07101f;font-size:17px;font-weight:1000;letter-spacing:-1px}
+  #touchControls{display:none;position:fixed;z-index:15;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));padding:0 12px;justify-content:space-between;align-items:end;pointer-events:none;gap:8px}
+  .touchGroup{display:flex;gap:6px;align-items:end;pointer-events:auto}
+  .touchBtn{min-width:46px;height:48px;padding:0 10px;border:1px solid #8cb8ff88;border-radius:11px;background:#101b32dd;color:#fff;font:800 12px system-ui;touch-action:none;user-select:none;-webkit-user-select:none}
+  .touchBtn:active{background:#315b91}
+  .touchBtn.action{border-color:#ffad7b99;background:#392235e8}
+  @media (pointer:coarse){#touchControls{display:flex}#menu{padding:58px 14px 18px;gap:10px}#menu h1{font-size:clamp(32px,8vw,48px)}#menu .intro{font-size:13px}#menu button{padding:12px 16px}#brandLink{top:8px;right:8px}}
+  @media (orientation:portrait) and (pointer:coarse){#wrap{align-items:center}canvas{width:100vw;height:auto}#touchControls{bottom:max(8px,env(safe-area-inset-bottom))}.touchBtn{height:42px;min-width:40px;padding:0 7px;font-size:10px}}
+  @media (max-height:430px) and (pointer:coarse){#menu{justify-content:flex-start;padding-top:48px;gap:7px}#menu .intro{max-width:460px}#menu button{width:min(360px,100%);padding:8px 12px}#menu .details{display:none}}
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="game"></canvas></div>
+<div id="wrap"><canvas id="game" aria-label="Ninja Duel game arena"></canvas></div>
+<a id="brandLink" href="https://www.crowdwide.run.place/" target="_blank" rel="noopener noreferrer" aria-label="Visit Crowdwide">
+  <span class="brandMark" aria-hidden="true">C</span> CROWDWIDE ↗
+</a>
+<div id="touchControls" aria-label="Touch game controls">
+  <div class="touchGroup">
+    <button class="touchBtn" data-key="KeyA">◀</button><button class="touchBtn" data-key="KeyD">▶</button><button class="touchBtn" data-key="Space">JUMP</button><button class="touchBtn" data-key="KeyS">GUARD</button>
+  </div>
+  <div class="touchGroup">
+    <button class="touchBtn action" data-key="KeyJ">QUICK</button><button class="touchBtn action" data-key="KeyK">HEAVY</button><button class="touchBtn action" data-key="KeyL">KICK</button><button class="touchBtn action" data-key="KeyU">THROW</button><button class="touchBtn action" data-key="KeyI">DASH</button>
+  </div>
+</div>
 <div id="menu">
   <div class="eyebrow">A DUEL OF INSTINCT & ADAPTATION</div>
   <h1>NINJA DUEL</h1>
@@ -43,8 +65,7 @@
   <input id="profileName" list="profileChoices" maxlength="24" autocomplete="nickname" placeholder="Player 1">
   <datalist id="profileChoices"></datalist>
   <small class="profile-help">Choose a saved profile or enter a name to keep learning separate.</small>
-  <button id="play"><b>ENTER THE DOJO</b><span>One balanced difficulty · your rival learns between rounds</span><small id="record"></small></button>
-  <button id="playZero"><b>ZERO PRIOR</b><span>No pretraining, no built-in tactics · learns only from you</span><small id="recordZero"></small></button>
+  <button id="playZero"><b>ENTER THE DOJO · ZERO PRIOR</b><span>No pretraining or built-in tactics · learns only from your matches</span><small id="recordZero"></small></button><small id="record" hidden></small>
   <div class="details" aria-label="Game features">
     <span>Persistent learning</span><span>Perfect parries</span><span>Fast, fair cooldowns</span>
   </div>
@@ -2457,6 +2478,14 @@ window.addEventListener('keydown', ev => {
 window.addEventListener('keyup', ev => { keys[ev.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (!state.ko) state.paused = true; saveBrain(); });
 
+// Touchscreen controls share the same input state as keyboard controls.
+document.querySelectorAll('#touchControls [data-key]').forEach(btn => {
+  const code = btn.dataset.key;
+  const press = ev => { ev.preventDefault(); initAudio(); keys[code] = true; };
+  const release = ev => { ev.preventDefault(); keys[code] = false; };
+  btn.addEventListener('pointerdown', press);
+  ['pointerup','pointercancel','pointerleave'].forEach(type => btn.addEventListener(type, release));
+});
 canvas.addEventListener('contextmenu', ev => ev.preventDefault());
 canvas.addEventListener('mousemove', ev => {
   const r = canvas.getBoundingClientRect();
@@ -2511,7 +2540,7 @@ function openMenu() {
   state.menu = true;
   menu.hidden = false;
 }
-function play(mode = 'pretrained') {
+function play(mode = 'zero') {
   initAudio();
   setAiMode(mode);
   setActiveProfile(profileInput.value);
@@ -2525,8 +2554,9 @@ function play(mode = 'pretrained') {
   window.focus();
   resetGame();
 }
-document.getElementById('play').onclick = () => play('pretrained');
 document.getElementById('playZero').onclick = () => play('zero');
+// Event build: lock every new session to Zero Prior.
+
 
 function resetGame() {
   state.particles.length = 0;
